@@ -1,0 +1,48 @@
+name: Build Web
+on:
+  push:
+    branches: [main]
+    paths: ['madari-src.zip', 'madari-patch.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip source
+        run: |
+          mkdir app && unzip -q madari-src.zip -d app
+          if [ -f madari-patch.zip ]; then unzip -o -q madari-patch.zip -d app; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: app
+        run: npm install
+      - name: Export web
+        working-directory: app
+        run: npx expo export --platform web
+      - name: iPhone home screen support
+        working-directory: app
+        run: |
+          cp assets/icon.png dist/apple-touch-icon.png
+          sed -i 's|</head>|<link rel="apple-touch-icon" href="/madari/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Madari"><meta name="theme-color" content="#13294B"></head>|' dist/index.html
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
